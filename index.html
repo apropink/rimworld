@@ -129,6 +129,7 @@ body { background: radial-gradient(ellipse at 86% 0%, #ebe2ff 0%, transparent 42
 .hero-art { transform: rotate(-29deg); right: -2%; background: repeating-radial-gradient(ellipse at 63% 52%, transparent 0 23px, #d5b0ff59 24px 25px, transparent 27px 47px); }
 .stage-floor { position: absolute; z-index: -1; inset: auto -20% -35% 25%; height: 63%; transform: perspective(210px) rotateX(56deg); background: repeating-linear-gradient(90deg, transparent 0 39px,#e6a9ff40 40px 41px), repeating-linear-gradient(0deg,transparent 0 29px,#e6a9ff40 30px 31px); mask-image: linear-gradient(transparent,#000); }
 .card { box-shadow: 0 4px 14px #42206a0b; }
+.artist-card progress { width: 100%; height: 9px; accent-color: var(--purple); }
 .building { height: 110px; }
 .building::after { background: repeating-linear-gradient(90deg,transparent 0 10px,#9670c8 11px 13px), repeating-linear-gradient(0deg,#d8c3f5 0 9px,#9670c8 9px 12px); }
 @media(max-width: 780px) {
@@ -140,6 +141,16 @@ body { background: radial-gradient(ellipse at 86% 0%, #ebe2ff 0%, transparent 42
   .hud small { display: none; }
   .hero { min-height: 205px; }
 }
+.studio-form { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap: 14px; }
+.studio-budget, .studio-form > button { grid-column: 1 / -1; }
+.studio-budget { background: var(--soft); padding: 14px; border-radius: 12px; }
+.studio-budget h3, details summary { margin-bottom: 8px; }
+.chart-list { padding-left: 2.7rem; margin: 0; }
+.chart-list li { padding: 8px 4px; border-top: 1px solid var(--line); }
+.chart-list li > div { display: inline-grid; }
+.chart-list small { color: var(--muted); }
+.chart-list li > b { float: right; color: #6439c8; }
+summary { cursor: pointer; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -168,6 +179,7 @@ body { background: radial-gradient(ellipse at 86% 0%, #ebe2ff 0%, transparent 42
 "use strict";
 
 const STORAGE = "first-stage-v1";
+const WEEKLY_APPEARANCES = 2;
 const $ = selector => document.querySelector(selector);
 const number = new Intl.NumberFormat("ko-KR");
 const money = amount => `${number.format(amount)}만원`;
@@ -202,13 +214,63 @@ const stages = {
   event: { label: "행사", venue: "서울문화기획 · 도심 페스티벌", fee: 480, weights: { dance: .35, vocal: .35, charm: .2, variety: .1 } },
   acting: { label: "연기", venue: "누리방송 · 단막극 특별출연", fee: 460, weights: { acting: .75, charm: .25 } }
 };
+// First broadcast year. Program ranks and casting are fictional game settings.
+const broadcastPrograms = [
+  ["hidden", "JTBC", "히든싱어", 2012, "music", "S"],
+  ["non", "JTBC", "비정상회담", 2014, "variety", "B"],
+  ["fridge", "JTBC", "냉장고를 부탁해", 2014, "variety", "A"],
+  ["school", "JTBC", "아는 형님", 2015, "variety", "SS"],
+  ["sugar", "JTBC", "투유 프로젝트 - 슈가맨", 2015, "music", "A"],
+  ["phantom", "JTBC", "팬텀싱어", 2016, "music", "SS"],
+  ["singagain", "JTBC", "싱어게인", 2020, "music", "SSS"],
+  ["peaktime", "JTBC", "피크타임", 2023, "music", "B"],
+  ["singagain4", "JTBC", "싱어게인 4", 2025, "music", "SS"],
+  ["stronggirl", "JTBC", "힘쎈여자 도봉순", 2017, "acting", "A"],
+  ["living", "MBN", "나는 자연인이다", 2012, "variety", "F"],
+  ["dongchimi", "MBN", "속풀이쇼 동치미", 2012, "variety", "D"],
+  ["goldegg", "MBN", "황금알", 2012, "variety", "E"],
+  ["allergy", "MBN", "알토란", 2014, "variety", "F"],
+  ["voicequeen", "MBN", "보이스퀸", 2019, "music", "C"],
+  ["burning", "MBN", "불타는 트롯맨", 2022, "music", "A"],
+  ["active", "MBN", "현역가왕", 2023, "music", "S"],
+  ["now", "채널A", "이제 만나러 갑니다", 2011, "variety", "E"],
+  ["dog", "채널A", "개밥 주는 남자", 2015, "variety", "F"],
+  ["fishing", "채널A", "도시어부", 2017, "variety", "B"],
+  ["heart", "채널A", "하트시그널", 2017, "variety", "SS"],
+  ["oh", "채널A", "요즘 육아 금쪽같은 내 새끼", 2020, "variety", "C"],
+  ["military", "채널A", "강철부대", 2021, "variety", "S"],
+  ["counsel", "채널A", "오은영의 금쪽 상담소", 2021, "variety", "D"],
+  ["noh", "TV조선", "애정통일 남남북녀", 2014, "variety", "F"],
+  ["mother", "TV조선", "엄마가 뭐길래", 2015, "variety", "E"],
+  ["wife", "TV조선", "아내의 맛", 2018, "variety", "C"],
+  ["misstrot", "TV조선", "내일은 미스트롯", 2019, "music", "SS"],
+  ["mistertrot", "TV조선", "내일은 미스터트롯", 2020, "music", "SSS"],
+  ["call", "TV조선", "사랑의 콜센타", 2020, "music", "S"],
+  ["golf", "TV조선", "골프왕", 2021, "variety", "D"],
+  ["misstrot4", "TV조선", "미스트롯4", 2025, "music", "S"]
+];
+for (const [key, channel, title, year, format, fixedGrade] of broadcastPrograms) {
+  stages[key] = { ...stages[format], venue: `${channel} · ${title}`, year, fixedGrade };
+}
+
 const grades = [
   [95, "SSS", 2.2], [89, "SS", 1.85], [83, "S", 1.6], [75, "A", 1.35], [67, "B", 1.15],
   [58, "C", 1], [49, "D", .85], [40, "E", .7], [0, "F", .55]
 ];
+const programRanks = [
+  { grade: "F", minimum: 0, multiplier: 1 },
+  { grade: "E", minimum: 10, multiplier: 1.2 },
+  { grade: "D", minimum: 20, multiplier: 1.45 },
+  { grade: "C", minimum: 30, multiplier: 1.75 },
+  { grade: "B", minimum: 42, multiplier: 2.1 },
+  { grade: "A", minimum: 55, multiplier: 2.55 },
+  { grade: "S", minimum: 68, multiplier: 3.1 },
+  { grade: "SS", minimum: 82, multiplier: 3.8 },
+  { grade: "SSS", minimum: 95, multiplier: 4.7 }
+];
 const menus = {
   office: ["⌂", "사옥"], casting: ["✦", "연습생 선발"], staff: ["▤", "직원 채용"],
-  training: ["◷", "주간 훈련"], debut: ["♬", "데뷔"], bookings: ["▣", "출연 일정"]
+  training: ["◷", "주간 훈련"], debut: ["♬", "데뷔"], artists: ["★", "소속 아티스트"], bookings: ["▣", "출연 일정"], studio: ["♫", "음반 제작"], chart: ["↗", "주간 인기차트"]
 };
 const surnames = ["김", "이", "윤", "한", "서", "최", "박", "오", "신", "문", "장", "유"];
 const givenNames = ["하린", "지율", "시온", "지안", "서윤", "유나", "채이", "도하", "수현", "선우", "다온", "지호", "은채", "주원"];
@@ -220,7 +282,7 @@ function newGame() {
   const names = [...buildingNames];
   return {
     week: 1, cash: 15000, nextId: 1, office: null, staff: [], trainees: [], artists: [],
-    candidates: [], staffPool: {}, offers: [], report: [],
+    candidates: [], staffPool: {}, offers: [], releases: [], report: [],
     buildings: stations.map(([station, walk, capacity, deposit, rent]) => ({
       station, walk, capacity, deposit, rent,
       name: names.splice(random(0, names.length - 1), 1)[0] + "빌딩"
@@ -230,7 +292,8 @@ function newGame() {
 
 function readSave() {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE)) || newGame();
+    const saved = JSON.parse(localStorage.getItem(STORAGE));
+    return saved ? { releases: [], ...saved } : newGame();
   } catch {
     return newGame();
   }
@@ -246,6 +309,99 @@ const occupied = () => state.staff.length + state.trainees.length;
 const hasRoom = () => Boolean(state.office && occupied() < state.office.capacity);
 const trainee = key => state.trainees.find(person => person.id === key);
 const artist = key => state.artists.find(group => group.id === key);
+const popularity = group => group.popularity ?? 0;
+const canAppear = (group, rank) => popularity(group) >= rank.minimum;
+const highestRank = group => programRanks.findLast(rank => canAppear(group, rank));
+const offerRank = offer => programRanks.find(rank => rank.grade === offer.grade) ?? programRanks[0];
+const baseFee = (type, rank) => Math.round(stages[type].fee * rank.multiplier);
+const average = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+const overall = stats => Math.round(average(Object.values(stats)));
+const sumCosts = lines => lines.reduce((sum, [, cost]) => sum + cost, 0);
+const signingFee = person => 40 + Math.round(overall(person.stats) ** 2 / 20);
+const traineeCosts = person => [
+  ["숙소·공과금", 35],
+  ["식비·교통·생활비", 30 + Math.round(overall(person.stats) * .75)],
+  ["건강관리·개인 소모품", 12]
+];
+const artistCosts = group => [
+  ["매니지먼트·이동 차량", 95 + group.members.length * 25],
+  ["숙소·식비·생활비", group.members.reduce((sum, member) => sum + 65 + overall(member.stats), 0)],
+  ["의상·헤어·메이크업", group.members.length * 65],
+  ["건강관리·연습 공간", group.members.length * 35]
+];
+
+const crewRoles = {
+  writer: ["작곡·작사", [["이상후", 54], ["김도헌", 73], ["신지환", 91]]],
+  producer: ["편곡·프로듀싱", [["박준용", 56], ["김태선", 76], ["켄지안", 94]]],
+  engineer: ["녹음·믹싱", [["정기원", 55], ["황민호", 75], ["유영현", 93]]]
+};
+const crewFee = skill => Math.round((skill - 35) ** 2 / 4);
+const formats = {
+  digital: ["디지털 싱글", 0, 0],
+  physical: ["패키지 싱글 · 초도 500장", 210, 250]
+};
+const rivalTracks = [
+  "새벽 모서리", "여름의 온도", "스테레오 하트", "백야", "담장 너머", "밤이 끝날 때",
+  "신호등 너머", "오늘만큼은", "투명한 계절", "별이 내리는 길", "너의 파도", "불빛",
+  "종이배", "구름 여행", "깊은 숨", "왈츠의 끝", "버스 정류장", "이 도시의 달", "낮잠", "빈 페이지"
+];
+
+function releaseCosts(group, team, format) {
+  const people = group.members.length;
+  const [, print, packageFee] = formats[format];
+  return [
+    ...Object.entries(crewRoles).map(([role, [label]]) => [label, crewFee(team[role][1])]),
+    ["보컬 디렉팅·스튜디오 대관", 125 + people * 25],
+    ["마스터링·음원 검수", 85],
+    ["재킷 디자인·사진·스타일링", 120 + people * 25 + packageFee],
+    ["뮤직비디오·콘텐츠 촬영·편집", 480 + people * 50],
+    ["안무 제작·리허설", 90 + people * 20],
+    ["홍보·광고·유통 등록", 240],
+    ...(print ? [["실물 음반 제조·포장·물류", print]] : [])
+  ];
+}
+
+function queueRelease(group, song, team, format, cost) {
+  const skills = overall(groupStats(group));
+  const crew = average(Object.values(team).map(([, value]) => value));
+  const recognition = popularity(group);
+  state.releases.push({
+    id: id(), artistId: group.id, song, format, team: Object.values(team).map(([name]) => name),
+    week: state.week, cost, revenue: 0, rank: null, best: null, points: 0,
+    impact: (recognition * .38 + skills * .33 + crew * .29) * 1.4 + (format === "physical" ? 6 : 0),
+    duration: 3 + Math.floor((recognition * .3 + skills * .3 + crew * .4) / 11)
+  });
+  state.cash -= cost;
+  log(`${group.name} · 〈${song}〉 발매 준비 · 제작비 −${money(cost)}`);
+}
+
+function settleChart() {
+  const entries = rivalTracks.map((song, index) => ({
+    song, points: 91 - index * 3.3 + ((state.week * 7 + index * 13) % 11 - 5) * .8
+  }));
+  for (const song of state.releases) {
+    const age = state.week - song.week;
+    song.rank = null;
+    song.points = age >= song.duration ? 0 : Math.round(song.impact * (1 - age / song.duration) + 7);
+    if (song.points) entries.push({ song: song.song, points: song.points, release: song });
+  }
+  state.chartWeek = state.week;
+  state.chart = entries.sort((a, b) => b.points - a.points).slice(0, 20).map((entry, index) => {
+    const rank = index + 1;
+    const song = entry.release;
+    if (song) {
+      const income = Math.round(70 + (21 - rank) ** 2 * 4.5);
+      song.rank = rank;
+      song.best = Math.min(song.best ?? rank, rank);
+      song.revenue += income;
+      state.cash += income;
+      log(`〈${song.song}〉 주간 차트 ${rank}위 · 수익 +${money(income)}`);
+    }
+    return { song: entry.song, points: Math.round(entry.points), artistId: song?.artistId };
+  });
+}
+const bookedCount = group => state.offers.filter(offer => offer.artistId === group.id).length;
+const castingBonus = () => Math.floor(Math.max(0, ...state.artists.map(popularity)) / 5);
 const nameOf = person => escape(person.name);
 const maxPractice = person => Math.max(...Object.keys(practice).map(skill => person.stats[skill]));
 const eligible = person => maxPractice(person) >= 60;
@@ -273,9 +429,10 @@ function log(message, kind) {
 function castingPool() {
   const hr = Math.floor(ability("hr") * .18);
   const charm = Math.floor(ability("casting") * .27);
+  const reputation = castingBonus();
   return Array.from({ length: 4 }, () => {
     const stats = Object.fromEntries(Object.keys(skills).map(skill => [
-      skill, Math.min(95, random(30, 56) + hr + (skill === "charm" ? charm : 0))
+      skill, Math.min(95, random(30, 56) + hr + reputation + (skill === "charm" ? charm : 0))
     ]));
     return { id: id(), name: personName(), stats };
   });
@@ -290,35 +447,41 @@ function refreshStaffPool() {
   state.staffPool = Object.fromEntries(Object.keys(roles).map(role => [role, staffCandidate(role)]));
 }
 
-function addOffer(type, source) {
-  state.offers.push({ id: id(), type, source, artistId: null });
+function addOffer(type, source, rank = programRanks[0]) {
+  state.offers.push({ id: id(), type, source, grade: rank.grade, artistId: null });
 }
 
 function incomingOffers() {
   if (!state.artists.length) return;
   const types = Object.keys(stages);
-  const count = 2 + Math.floor(ability("planning") / 32);
-  Array.from({ length: count }, () => {
-    if (!types.length) types.push(...Object.keys(stages));
-    addOffer(types.splice(random(0, types.length - 1), 1)[0], "받은 섭외");
-  });
+  const targets = state.artists.flatMap(group => Array(WEEKLY_APPEARANCES).fill(group));
+  const mostPopular = state.artists.reduce((best, group) => popularity(group) > popularity(best) ? group : best);
+  const extras = Math.floor(ability("planning") / 32);
+  targets.push(...Array(extras).fill(mostPopular));
+  for (const group of targets) {
+    const highest = programRanks.indexOf(highestRank(group));
+    const rank = programRanks[random(Math.max(0, highest - 1), highest)];
+    addOffer(pick(types.filter(type => !stages[type].fixedGrade || stages[type].fixedGrade === rank.grade)), "받은 섭외", rank);
+  }
+}
+
+function groupStats(group) {
+  return Object.fromEntries(Object.keys(skills).map(skill => [
+    skill, group.members.reduce((sum, member) => sum + member.stats[skill], 0) / group.members.length
+  ]));
 }
 
 function stageScore(group, type) {
-  const stage = stages[type];
-  return Object.entries(stage.weights).reduce((score, [skill, weight]) => {
-    const values = group.members.map(member => member.stats[skill]);
-    const average = values.reduce((sum, value) => sum + value, 0) / values.length;
-    const roleWeight = (type === "music" && skill === "vocal") ||
-      (type === "variety" && skill === "variety") || (type === "acting" && skill === "acting");
-    return score + weight * (roleWeight ? average * .4 + Math.max(...values) * .6 : average);
-  }, 0);
+  const stats = groupStats(group);
+  return Object.entries(stages[type].weights).reduce((score, [skill, weight]) =>
+    score + stats[skill] * weight, 0);
 }
 
-function payout(offer, group) {
-  const score = Math.max(0, Math.min(100, Math.round(stageScore(group, offer.type) + random(-6, 6))));
+function appearanceResult(group, type, rank, variation = 0) {
+  const fit = stageScore(group, type);
+  const score = Math.max(0, Math.min(100, Math.round(fit + variation)));
   const [, grade, factor] = grades.find(([minimum]) => score >= minimum);
-  const payment = Math.round(stages[offer.type].fee * factor *
+  const payment = Math.round(baseFee(type, rank) * factor * (0.65 + fit / 100) *
     (1 + ability("finance") * .003) * (1 + ability("planning") * .004));
   return { score, grade, payment };
 }
@@ -329,20 +492,27 @@ function advanceWeek() {
   const training = state.trainees.filter(person => person.plan);
   const cost = training.reduce((sum, person) => sum + feeFor(person.plan), 0);
   const monthly = state.week % 4 === 0;
-  const overhead = monthly
-    ? state.office.rent + state.staff.reduce((sum, person) => sum + person.salary, 0)
-    : 0;
+  const fixed = state.office.rent + state.staff.reduce((sum, person) => sum + person.salary, 0);
+  const traineeUpkeep = state.trainees.reduce((sum, person) => sum + sumCosts(traineeCosts(person)), 0);
+  const artistUpkeep = state.artists.reduce((sum, group) => sum + sumCosts(artistCosts(group)), 0);
   const startingCash = state.cash;
+  const gains = new Map();
   for (const offer of appearances) {
     const group = artist(offer.artistId);
-    const { score, grade, payment } = payout(offer, group);
+    const { score, grade, payment } = appearanceResult(group, offer.type, offerRank(offer), random(-6, 6));
+    const earned = Math.min(100 - popularity(group) - (gains.get(group) || 0), 2 + Math.floor(score / 20));
+    gains.set(group, (gains.get(group) || 0) + earned);
     state.cash += payment;
     state.hasFirstPayout = true;
-    log(`${group.name} · ${stages[offer.type].label} ${grade} 등급 (${score}점) · 출연료 +${money(payment)}`, "payout");
+    log(`${group.name} · ${stages[offer.type].label} (${offerRank(offer).grade}급 프로그램) · 결과 ${grade} 등급 (${score}점) · 출연료 +${money(payment)} · 인기도 +${earned}`, "payout");
   }
+  for (const [group, gain] of gains) group.popularity = popularity(group) + gain;
   // Guaranteed monthly bills settle even when the agency runs a deficit.
-  state.cash -= overhead;
-  if (monthly) log(`월 정산 · 임대료와 직원 급여 −${money(overhead)}`);
+  settleChart();
+  if (monthly) {
+    state.cash -= fixed + traineeUpkeep + artistUpkeep;
+    log(`월 정산 · 사옥·직원 −${money(fixed)} · 연습생 −${money(traineeUpkeep)} · 아티스트 −${money(artistUpkeep)}`);
+  }
   if (cost > 0 && cost > state.cash) {
     log(`잔액 부족으로 이번 주 훈련을 쉬었습니다. 필요 훈련비 ${money(cost)}`);
   } else {
@@ -396,10 +566,13 @@ function officePanel() {
 }
 
 function castingPanel() {
-  return title("연습생 선발", "후보는 매주 바뀝니다. 인사팀은 후보의 전반적인 능력을, 캐스팅 디렉터는 매력을 높입니다.") +
+  return title("연습생 선발", "후보는 매주 바뀝니다. 인사팀과 소속 아티스트의 인기도는 전반적인 능력을, 캐스팅 디렉터는 매력을 높입니다.") +
+    `<div class="section-head"><span class="badge">인기도에 따른 신규 후보 능력치 +${castingBonus()}</span></div>` +
     (state.candidates.length ? `<div class="cards">${state.candidates.map(person =>
       `<article class="card"><h3>${nameOf(person)}</h3>${statBars(person.stats)}
-      ${button("sign", "연습생 영입 · 120만원", person.id, !hasRoom() || state.cash < 120, "primary")}</article>`
+      ${facts([["종합 능력", overall(person.stats)], ["월 유지비", money(sumCosts(traineeCosts(person)))]])}
+      <details><summary>월 유지비 내역</summary>${facts(traineeCosts(person).map(([item, cost]) => [item, money(cost)]))}</details>
+      ${button("sign", `연습생 영입 · ${money(signingFee(person))}`, person.id, !hasRoom() || state.cash < signingFee(person), "primary")}</article>`
     ).join("")}</div>` : empty("이번 주 후보를 모두 영입했습니다."));
 }
 
@@ -428,6 +601,8 @@ function trainingPanel() {
         <option value="">휴식</option>${Object.entries(practice).map(([skill, course]) =>
           `<option value="${skill}" ${person.plan === skill ? "selected" : ""} ${person.stats[skill] >= 100 ? "disabled" : ""}>
           ${course.name} 훈련 · ${money(feeFor(skill))}</option>`).join("")}</select></label>
+      <details><summary>월 유지비 ${money(sumCosts(traineeCosts(person)))}</summary>
+      ${facts(traineeCosts(person).map(([item, cost]) => [item, money(cost)]))}</details>
       <p class="muted">${eligible(person) ? "데뷔 가능" : "훈련 스탯 하나가 60 이상이면 데뷔 가능"}</p>
       </article>`).join("")}</div>` : empty("연습생을 먼저 영입하세요.")) +
     '<p class="muted" style="margin-top:12px">매력은 훈련으로 상승하지 않습니다.</p>';
@@ -440,35 +615,106 @@ function debutPanel() {
       <label><input type="checkbox" name="member" value="${person.id}" ${eligible(person) ? "" : "disabled"}>
       ${eligible(person) ? "데뷔 멤버로 선택" : "훈련 스탯 60 필요"}</label></article>`
     ).join("")}</div><div class="section-head"><button type="submit" class="primary" ${state.trainees.some(eligible) ? "" : "disabled"}>데뷔 이름 정하기</button></div></form>`
-      : empty("데뷔할 연습생이 없습니다.")) +
-    (state.artists.length ? `<section><div class="section-head"><h2>소속 아티스트</h2></div><div class="cards">
-      ${state.artists.map(group => `<article class="card"><span class="badge">${group.members.length === 1 ? "솔로" : "그룹"}</span>
-      <h3>${nameOf(group)}</h3><p class="muted">${group.members.map(member => escape(member.stageName)).join(" · ")}</p></article>`).join("")}</div></section>` : "");
+      : empty("데뷔할 연습생이 없습니다."));
+}
+
+function artistsPanel() {
+  return title("소속 아티스트", "멤버 평균 능력치와 인기도를 확인하세요. 출연을 마치면 인기도가 오르고 상위 등급 프로그램에 나갈 수 있습니다.") +
+    (state.artists.length ? `<div class="cards">${state.artists.map(group => {
+      const stats = Object.fromEntries(Object.entries(groupStats(group)).map(([skill, value]) => [skill, Math.round(value)]));
+      return `<article class="card artist-card">
+        <span class="badge">${group.members.length === 1 ? "솔로" : `${group.members.length}인 그룹`}</span>
+        <h3>${nameOf(group)}</h3><p class="muted">${group.members.map(member => escape(member.stageName)).join(" · ")}</p>
+        ${facts([["인기도", `${popularity(group)} / 100`], ["최고 출연 가능 등급", highestRank(group).grade],
+          ["이번 주 출연", `${bookedCount(group)} / ${WEEKLY_APPEARANCES}회`]])}
+        <progress aria-label="인기도" value="${popularity(group)}" max="100"></progress>
+        ${statBars(stats)}
+        <details><summary>월 유지비 ${money(sumCosts(artistCosts(group)))}</summary>
+          ${facts(artistCosts(group).map(([item, cost]) => [item, money(cost)]))}</details></article>`;
+    }).join("")}</div><div class="section-head">${button("tab", "출연 일정 보기", "bookings", false, "primary")}</div>`
+      : empty("아티스트가 데뷔하면 이곳에 표시됩니다."));
 }
 
 function bookingsPanel() {
-  const assigned = new Set(state.offers.map(offer => offer.artistId).filter(Boolean));
-  return title("출연 일정", "받은 섭외에 아티스트를 배정하거나 방송사와 주최사에 직접 제안하세요. 출연료는 주간 진행 때 정산합니다.") +
+  const available = state.artists.filter(group => bookedCount(group) < WEEKLY_APPEARANCES);
+  return title("출연 일정", "아티스트마다 주 2회까지 출연할 수 있습니다. 인기도로 출연 자격을 얻고, 프로그램 등급과 무대 성과로 출연료를 받습니다.") +
     (state.artists.length ? `<section class="card">
       <form id="pitch" class="row"><label class="field">직접 출연 제안<select name="type">${Object.entries(stages).map(([key, stage]) =>
-        `<option value="${key}">${stage.label} · ${stage.venue.split(" · ")[0]}</option>`).join("")}</select></label>
+        `<option value="${key}">${stage.venue}${stage.fixedGrade ? ` · ${stage.fixedGrade}급` : ""}</option>`).join("")}</select></label>
+        <label class="field">프로그램 등급<select name="rank">${programRanks.map(rank =>
+          `<option value="${rank.grade}" ${state.artists.some(group => canAppear(group, rank)) ? "" : "disabled"}>
+          ${rank.grade}급 · 인기도 ${rank.minimum} 이상</option>`).join("")}</select></label>
         <button type="submit">제안하기</button></form></section>
       <section><div class="section-head"><h2>이번 주 섭외</h2></div>
       ${state.offers.length ? `<div class="cards">${state.offers.map(offer => {
         const stage = stages[offer.type];
         const group = artist(offer.artistId);
-        return `<article class="card"><span class="badge">${offer.source}</span>
-          <h3>${stage.venue}</h3><p class="muted">${stage.label} · 기본 출연료 ${money(stage.fee)}</p>
+        const rank = offerRank(offer);
+        const eligibleActs = available.filter(act => canAppear(act, rank));
+        return `<article class="card"><div class="row"><span class="badge">${rank.grade}급 프로그램</span><span class="badge">${offer.source}</span></div>
+          <h3>${stage.venue}</h3>${stage.year ? `<p class="muted">첫 방영 ${stage.year}년 · 게임 속 특별 출연</p>` : ""}<p class="muted">${stage.label} · 기본 출연료 ${money(baseFee(offer.type, rank))} · 필요 인기도 ${rank.minimum}</p>
+          <p class="muted">평가 기준 · ${Object.entries(stage.weights).map(([skill, weight]) =>
+            `${skills[skill]} ${Math.round(weight * 100)}%`).join(" · ")}</p>
           ${group ? `<p><strong>${nameOf(group)}</strong> 출연 예정</p>${button("cancel", "배정 취소", offer.id)}` :
             `<form data-book="${offer.id}"><label class="field">아티스트 선택<select name="artist" required>
-            <option value="">선택하세요</option>${state.artists.filter(act => !assigned.has(act.id)).map(act =>
-              `<option value="${act.id}">${nameOf(act)}</option>`).join("")}</select></label>
-            <button type="submit" ${assigned.size === state.artists.length ? "disabled" : ""} style="margin-top:8px">출연 확정</button></form>`}
+            <option value="">선택하세요</option>${eligibleActs.map(act =>
+              `<option value="${act.id}">${nameOf(act)} (${bookedCount(act)}/${WEEKLY_APPEARANCES}회 · 예상 ${money(appearanceResult(act, offer.type, rank).payment)})</option>`).join("")}</select></label>
+            <button type="submit" ${!eligibleActs.length ? "disabled" : ""} style="margin-top:8px">출연 확정</button></form>`}
           </article>`;
       }).join("")}</div>` : empty("이번 주 섭외가 없습니다.")}</section>` : empty("첫 아티스트가 데뷔하면 방송과 행사 섭외를 받을 수 있습니다."));
 }
 
-const panels = { office: officePanel, casting: castingPanel, staff: staffPanel, training: trainingPanel, debut: debutPanel, bookings: bookingsPanel };
+function studioPanel() {
+  return title("음반 제작", "곡과 제작진을 정한 뒤 제작비를 결제하세요. 주간 진행 때 발매되고 그 주 차트에 반영됩니다. 제작진은 창작 캐릭터이며 비용은 게임용입니다.") +
+    (state.artists.length ? `<section class="card">
+      <form id="release-form" class="studio-form">
+        <label class="field">아티스트<select name="artist">${state.artists.map(group =>
+          `<option value="${group.id}">${nameOf(group)}</option>`).join("")}</select></label>
+        <label class="field">곡 제목<input name="song" required maxlength="40"></label>
+        <label class="field">발매 형태<select name="format">${Object.entries(formats).map(([key, [label]]) =>
+          `<option value="${key}">${label}</option>`).join("")}</select></label>
+        ${Object.entries(crewRoles).map(([role, [label, pool]]) => `<label class="field">${label}<select name="${role}">${pool.map(([name, skill], index) =>
+          `<option value="${index}">${name} · 능력 ${skill} · ${money(crewFee(skill))}</option>`).join("")}</select></label>`).join("")}
+        <div class="studio-budget"><h3>제작 견적</h3><div id="release-budget"></div></div>
+        <button class="primary" type="submit">제작비 결제하고 발매 예약</button>
+      </form></section>` : empty("아티스트가 데뷔하면 음반을 만들 수 있습니다."));
+}
+
+function releaseSelection(form) {
+  const data = new FormData(form);
+  const group = artist(Number(data.get("artist")));
+  const song = data.get("song")?.trim();
+  const format = data.get("format");
+  const team = Object.fromEntries(Object.entries(crewRoles).map(([role, [, pool]]) =>
+    [role, pool[Number(data.get(role))]]));
+  if (!group || !Object.hasOwn(formats, format) || Object.values(team).some(person => !person)) return null;
+  const lines = releaseCosts(group, team, format);
+  return { group, song, format, team, lines, cost: sumCosts(lines) };
+}
+
+function showBudget(form) {
+  const selection = releaseSelection(form);
+  if (!selection) return;
+  $("#release-budget").innerHTML = facts([
+    ...selection.lines.map(([label, cost]) => [label, money(cost)]),
+    ["총 제작비", money(selection.cost)]
+  ]);
+}
+
+function chartPanel() {
+  return title("주간 인기차트", "게임 내 음원 차트입니다. 상위 20곡에 순위별 수익이 지급됩니다. 팀 인기도, 멤버 종합 능력, 제작진 실력이 초반 인기와 유지 기간에 영향을 줍니다.") +
+    (state.chart ? `<section class="card"><h2>${state.chartWeek}주차 TOP 20</h2><ol class="chart-list">${state.chart.map(entry =>
+      `<li><div><strong>${escape(entry.song)}</strong><small>${entry.artistId ? nameOf(artist(entry.artistId)) : "외부 아티스트"}</small></div><b>${entry.points}점</b></li>`).join("")}</ol></section>`
+      : empty("주간 진행 후 차트가 집계됩니다.")) +
+    (state.releases.length ? `<section><div class="section-head"><h2>우리 회사 발매곡</h2></div><div class="cards">${state.releases.slice().reverse().map(song =>
+      `<article class="card"><h3>${escape(song.song)}</h3><p class="muted">${nameOf(artist(song.artistId))} · ${formats[song.format][0]}</p>
+        ${facts([["이번 순위", song.week === state.week ? "발매 대기" : song.rank ? `${song.rank}위` : "차트 밖"],
+          ["최고 순위", song.best ? `${song.best}위` : "—"], ["인기 점수", song.points], ["인기 유지 기간", `최대 ${song.duration}주`],
+          ["누적 수익", money(song.revenue)], ["제작비", money(song.cost)]])}
+        <p class="muted">제작진 · ${song.team.map(escape).join(" · ")}</p></article>`).join("")}</div></section>` : "");
+}
+
+const panels = { office: officePanel, casting: castingPanel, staff: staffPanel, training: trainingPanel, debut: debutPanel, artists: artistsPanel, bookings: bookingsPanel, studio: studioPanel, chart: chartPanel };
 
 function render() {
   $("#date").textContent = `${Math.ceil(state.week / 4)}개월차 · ${state.week}주차`;
@@ -493,6 +739,8 @@ function render() {
     ? title(menus[tab][1], "사옥을 계약하면 이용할 수 있습니다.") +
       button("tab", "사옥 매물 보기", "office", false, "primary")
     : panels[tab]();
+  if ($("#release-form")) showBudget($("#release-form"));
+  if ($("#pitch")) syncProgramRank($("#pitch"));
   $("#report").innerHTML = state.report.length ? `<ul>${state.report.slice(0, 15).map(entry =>
     `<li><time>${entry.week}주차</time>${escape(entry.message)}</li>`).join("")}</ul>`
     : '<p class="muted">사옥 임대 계약부터 시작하세요.</p>';
@@ -530,7 +778,7 @@ function debutDialog(memberIds) {
       return false;
     }
     const first = !state.artists.length;
-    state.artists.push({ id: id(), name, members: lineup });
+    state.artists.push({ id: id(), name, members: lineup, popularity: 0 });
     state.trainees = state.trainees.filter(person => !memberIds.includes(person.id));
     log(`${name} · ${solo ? "솔로" : `${lineup.length}인 그룹`} 데뷔`);
     if (first) incomingOffers();
@@ -557,11 +805,13 @@ const actions = {
   },
   sign(key) {
     const person = state.candidates.find(candidate => candidate.id === Number(key));
-    if (!person || !hasRoom() || state.cash < 120) return;
-    state.cash -= 120;
+    if (!person || !hasRoom()) return;
+    const fee = signingFee(person);
+    if (state.cash < fee) return;
+    state.cash -= fee;
     state.trainees.push({ ...person, plan: "" });
     state.candidates = state.candidates.filter(candidate => candidate !== person);
-    log(`${person.name} 연습생 영입 · 계약비 −120만원`);
+    log(`${person.name} 연습생 영입 · 계약비 −${money(fee)}`);
     update();
   },
   hire(role) {
@@ -593,7 +843,17 @@ document.addEventListener("click", event => {
   if (target && !target.disabled) actions[target.dataset.action](target.dataset.key);
 });
 
+function syncProgramRank(form) {
+  const fixed = stages[form.elements.type.value]?.fixedGrade;
+  const select = form.elements.rank;
+  select.disabled = Boolean(fixed);
+  if (fixed) select.value = fixed;
+  else if (select.selectedOptions[0]?.disabled) select.value = programRanks[0].grade;
+}
+
 document.addEventListener("change", event => {
+  if (event.target.form?.id === "release-form") showBudget(event.target.form);
+  if (event.target.form?.id === "pitch" && event.target.name === "type") syncProgramRank(event.target.form);
   const select = event.target.closest("select[data-plan]");
   if (!select) return;
   const person = trainee(Number(select.dataset.plan));
@@ -614,19 +874,34 @@ document.addEventListener("submit", event => {
     }
   } else if (form.id === "debut-pick") {
     debutDialog(data.getAll("member").map(Number));
+  } else if (form.id === "release-form") {
+    const selection = releaseSelection(form);
+    if (!selection?.song) return notify("곡 제목을 입력하세요.");
+    const { group, song, team, format, cost } = selection;
+    if (state.releases.some(entry => entry.artistId === group.id && entry.week === state.week)) {
+      return notify("같은 아티스트는 주에 한 곡만 발매할 수 있습니다.");
+    }
+    if (state.cash < cost) return notify(`제작비 ${money(cost)}가 필요합니다.`);
+    queueRelease(group, song, team, format, cost);
+    tab = "chart";
+    update();
   } else if (form.id === "pitch") {
     const type = data.get("type");
-    if (!Object.hasOwn(stages, type) || !state.artists.length) return;
-    if (state.offers.some(offer => offer.type === type && offer.source === "직접 제안")) {
-      return notify("이번 주에 이미 같은 종류의 출연을 제안했습니다.");
+    const rank = programRanks.find(item => item.grade === (stages[type]?.fixedGrade ?? data.get("rank")));
+    if (!Object.hasOwn(stages, type) || !rank || !state.artists.length) return;
+    if (!state.artists.some(group => canAppear(group, rank))) {
+      return notify("이 등급에 출연할 인기도를 가진 아티스트가 없습니다.");
     }
-    addOffer(type, "직접 제안");
+    if (state.offers.some(offer => offer.type === type && offerRank(offer) === rank && offer.source === "직접 제안")) {
+      return notify("이번 주에 이 종류와 등급의 출연을 이미 제안했습니다.");
+    }
+    addOffer(type, "직접 제안", rank);
     update();
     notify("출연 제안이 수락됐습니다. 아티스트를 배정하세요.");
   } else if (form.dataset.book) {
     const offer = state.offers.find(item => item.id === Number(form.dataset.book));
     const group = artist(Number(data.get("artist")));
-    if (!group || !offer || offer.artistId || state.offers.some(item => item.artistId === group.id)) return;
+    if (!group || !offer || offer.artistId || !canAppear(group, offerRank(offer)) || bookedCount(group) >= WEEKLY_APPEARANCES) return;
     offer.artistId = group.id;
     update();
     notify("출연이 확정됐습니다.");
