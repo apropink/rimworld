@@ -261,7 +261,18 @@ art.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABV4AAAR5CAIAAAC6AYnmAABcZ
 #panel:has(.storyArt){width:min(560px,95vw);max-height:95dvh}
 #panel:has(.storyArt) #choices{position:sticky;bottom:0}
 </style><section hidden id="camp">
-<div id="hud"><strong>🌉 한강 생존기</strong><div id="clock"></div><div id="stock"></div></div>
+<style>
+#controls{display:flex;gap:5px;justify-content:flex-end}
+#controls button{white-space:nowrap;font-weight:bold;padding:9px;color:#9febe9}
+#controls #resetRun{color:#ffb399}
+#choices button{white-space:pre-line;line-height:1.55}
+@media(max-width:1050px){
+ #hud{flex-wrap:wrap}
+ #controls{width:100%}
+ #controls button{flex:1;font-size:13px;padding:6px}
+}
+</style>
+<div id="hud"><strong>🌉 한강 생존기</strong><div id="clock"></div><div id="stock"></div><div id="controls"><button id="saveSlot">저장</button><button id="loadSlot">불러오기</button><button id="resetRun">진행도 초기화</button></div></div>
 <div id="map"><svg id="pipes" viewBox="0 0 1200 600" preserveAspectRatio="none">
 <defs><path id="duct" fill="none" stroke-linejoin="round" d="M-30 180H140V90H350V-20 M-20 400H100V315H400V510H265V620 M490 -20V125H710V60H890V-10 M1230 90H1090V173H917V260H731 M1220 478H1045V510H860V420H632V620 M50 630V545H157 M1190 620V550H1100V360H1290 M430 210V150H340V110"/></defs>
 <use href="#duct" stroke="#01070c" stroke-width="25"/><use href="#duct" stroke="#284059" stroke-width="20"/><use href="#duct" stroke="#142a40" stroke-width="14"/><use href="#duct" stroke="#071321" stroke-width="6"/><use href="#duct" stroke="#263d51" stroke-width="26" stroke-dasharray="7 87"/>
@@ -438,6 +449,55 @@ function commit(){
  try{localStorage.setItem(saveKey,JSON.stringify(game))}catch{available=false}
  updateCamp()
 }
+const slotKey=n=>saveKey+'.slot.'+n
+function summary(state){
+ return state.day+'일 차 · '+state.people+'명 · '+(state.meeting?'귀환 이벤트':state.closed?'기지 '+state.tiles.filter(Number.isInteger).length+'칸':'입구 봉쇄 전')
+}
+function storageError(){
+ modal('저장 공간 오류','브라우저의 사이트 데이터 설정과 남은 공간을 확인하세요.')
+}
+function chooseSlot(load){
+ const actions=[]
+ for(let n=1;n<=3;n++){
+  let raw,record
+  try{raw=localStorage.getItem(slotKey(n))}catch{return storageError()}
+  try{
+   record=JSON.parse(raw)
+   if(!record?.state?.day||!Array.isArray(record.state.tiles)||!Array.isArray(record.state.stock))record=null
+  }catch{record=null}
+  const label='슬롯 '+n+'　'+(record?summary(record.state)+'\n'+new Date(record.time).toLocaleString('ko-KR'):raw?'읽을 수 없는 저장본':'비어 있음')
+  actions.push([label,()=>{
+   function apply(){
+    try{
+     if(load){
+      localStorage.setItem(saveKey,JSON.stringify(record.state))
+      game=record.state
+      updateCamp()
+      if(!game.meeting)modal('불러오기 완료',summary(game))
+     }else{
+      localStorage.setItem(slotKey(n),JSON.stringify({time:Date.now(),state:game}))
+      modal('저장 완료','슬롯 '+n+' · '+summary(game))
+     }
+    }catch{storageError()}
+   }
+   if(!load&&!raw)return apply()
+   modal(load?'진행도 불러오기':'저장본 덮어쓰기',label+'\n\n'+(load?'현재 진행도와 자동 저장본을 이 시점으로 되돌릴까요?':'이 슬롯에 현재 진행도를 덮어쓸까요?'),[['취소',()=>chooseSlot(load)],[load?'불러오기':'덮어쓰기',apply]])
+  },load&&!record])
+ }
+ modal(load?'불러오기':'저장',summary(game)+'\n수동 저장은 이 브라우저에 보관됩니다.',actions)
+}
+$('#saveSlot').onclick=()=>chooseSlot(false)
+$('#loadSlot').onclick=()=>chooseSlot(true)
+$('#resetRun').onclick=()=>modal('진행도 초기화','현재 진행도와 자동 저장본을 지우고 오프닝부터 다시 시작할까요?\n수동 저장 슬롯은 유지됩니다.',[
+ ['취소',()=>{}],['초기화하고 다시 시작',()=>{
+  try{
+   localStorage.removeItem(key)
+   localStorage.removeItem(saveKey)
+   location.reload()
+  }catch{storageError()}
+ }]
+])
+
 function overview(){
  modal('한강 배수기지','구조대가 올 때까지 이곳에서 버티자.\n\n'+game.day+'일 차 · 남은 원정 '+remaining()+'회\n'+supply()+'\n\n'+(game.closed?'청록색 + 칸을 눌러 시설을 확장하세요.':'입구 봉쇄 · 망치 1개 · 못 10개 · 나무 10개'))
 }
